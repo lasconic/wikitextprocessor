@@ -24,6 +24,12 @@
 -- module (ustring_regex.py), like Scribunto on a wiki runs them with PHP's
 -- PCRE functions: the pure-Lua pattern matcher is slow on long strings.
 --
+-- The results of gsub() on short strings with a string replacement are kept:
+-- modules often run the same calls again, on every page, and a call to Python
+-- costs more than the lookup.  For example, [ZH] Module:Cmn-pron runs a gsub()
+-- with a non-ASCII pattern on each of the 520 entries of its data table,
+-- several times per {{zh-pron}}.
+--
 -- Anything else, including an error from the string library or from Python,
 -- falls back to the original functions.  The original library, still
 -- available with require("ustring:ustring"), is not modified.
@@ -315,6 +321,31 @@ local function checked_repl(repl)
     return repl
 end
 
+-- Results of gsub() with a string replacement, by pattern, replacement and
+-- string: nested tables, so that no key needs to be built.  Emptied when full.
+-- Errors are not kept.
+local GSUB_CACHE_SIZE = 2000
+local GSUB_MAX_LENGTH = 256
+local gsub_cache, gsub_cache_size = {}, 0
+
+local function gsub_cache_put(s, pattern, repl, ret, count)
+    if gsub_cache_size >= GSUB_CACHE_SIZE then
+        gsub_cache, gsub_cache_size = {}, 0
+    end
+    local by_repl = gsub_cache[pattern]
+    if not by_repl then
+        by_repl = {}
+        gsub_cache[pattern] = by_repl
+    end
+    local by_s = by_repl[repl]
+    if not by_s then
+        by_s = {}
+        by_repl[repl] = by_s
+    end
+    by_s[s] = { ret, count }
+    gsub_cache_size = gsub_cache_size + 1
+end
+
 function ustring.gsub(s, pattern, repl, n)
     if is_int_or_nil(n) then
         if (is_ascii(s) and is_ascii_pattern(pattern) and not matches_empty(pattern))
@@ -330,10 +361,23 @@ function ustring.gsub(s, pattern, repl, n)
     if is_int_or_nil(n) and python_args(s, pattern) then
         local tr = type(repl)
         if tr == "string" or tr == "number" then
+            repl = tostring(repl)
+            local cached = n == nil and S.len(s) <= GSUB_MAX_LENGTH
+            if cached then
+                local by_repl = gsub_cache[pattern]
+                local by_s = by_repl and by_repl[repl]
+                local r = by_s and by_s[s]
+                if r then
+                    return r[1], r[2]
+                end
+            end
             local py = mw_ustring_gsub_python
             if py then
-                local ok, ret, count = pcall(py, s, pattern, tostring(repl), n)
+                local ok, ret, count = pcall(py, s, pattern, repl, n)
                 if ok then
+                    if cached then
+                        gsub_cache_put(s, pattern, repl, ret, count)
+                    end
                     return ret, count
                 end
                 python_failed(ret)

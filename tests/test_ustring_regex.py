@@ -317,3 +317,64 @@ class TestUstringRegex(TestCase):
                 "false: PCRE backtrack limit reached while matching pattern"
                 " '^(.-)(.-)(.-)(.-)(.-)%d$'",
             )
+
+    def test_gsub_cache(self):
+        # The same gsub() with a string replacement calls Python once, on
+        # short strings, without a maximum number of replacements.  The
+        # cache is emptied when full, and errors are not kept.
+        from unittest.mock import patch
+
+        from wikitextprocessor import ustring_regex
+
+        self.wtp.add_page(
+            "Module:cache",
+            828,
+            r"""
+            local export = {}
+            function export.f()
+              local u = mw.ustring
+              local r = {}
+              local function add(a, b)
+                r[#r + 1] = tostring(a) .. "/" .. tostring(b)
+              end
+              local long = string.rep("ǎ", 200)
+              for _ = 1, 3 do
+                add(u.gsub("ǎi", "^([āǎ])", "'%1"))
+                add(u.gsub("ǎi", "^([āǎ])", 7))
+                add(u.gsub("ǎi", "^([āǎ])", "'%1", 1))
+                add(u.gsub("ǎi", "^([āǎ])", function(x) return x end))
+                add(u.gsub(long, "[ǎ]+", "a"))
+                add((pcall(u.gsub, "ǎi", "(%a", "x")))
+              end
+              -- More calls than the size of the cache
+              for i = 1, 2500 do
+                u.gsub("ǎ" .. i, "[ǎ]", "a")
+              end
+              add(u.gsub("ǎi", "^([āǎ])", "'%1"))
+              return table.concat(r, " ")
+            end
+            return export
+            """,
+            model="Scribunto",
+        )
+        calls = []
+        orig = ustring_regex.ustring_gsub
+
+        def counted(*args):
+            calls.append(args[1])
+            return orig(*args)
+
+        with patch.object(ustring_regex, "ustring_gsub", counted):
+            results = self.wtp.expand("{{#invoke:cache|f}}").split(" ")
+        self.assertEqual(
+            results[:6],
+            ["'ǎi/1", "7i/1", "'ǎi/1", "ǎi/1", "a/1", "false/nil"],
+        )
+        self.assertEqual(results[6:18], results[:6] * 2)
+        self.assertEqual(results[18], "'ǎi/1")
+        self.assertEqual(
+            [p for p in calls if p != "[ǎ]"],
+            ["^([āǎ])"] * 2  # string and number replacements
+            + ["^([āǎ])", "[ǎ]+", "(%a"] * 3  # n, long string, error
+            + ["^([āǎ])"],  # after the cache is emptied
+        )
