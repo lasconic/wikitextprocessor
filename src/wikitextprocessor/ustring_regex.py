@@ -26,8 +26,9 @@ CHARSETS = {
     "d": r"\p{Nd}",
     "l": r"\p{Ll}",
     "p": r"\p{P}",
-    # PCRE's \p{Xps}: separators and the ASCII whitespace characters
-    "s": r"[\p{Z}\t\n\x0b\f\r]",
+    # PCRE's \p{Xps}: separators, and its horizontal and vertical spaces,
+    # which also include U+0085 and U+180E MONGOLIAN VOWEL SEPARATOR
+    "s": r"[\p{Z}\t\n\x0b\f\r\x85\u180e]",
     "u": r"\p{Lu}",
     "w": r"[\p{L}\p{Nd}]",
     "x": "[0-9A-Fa-f０-９Ａ-Ｆａ-ｆ]",
@@ -37,7 +38,7 @@ CHARSETS = {
     "D": r"\P{Nd}",
     "L": r"\P{Ll}",
     "P": r"\P{P}",
-    "S": r"[^\p{Z}\t\n\x0b\f\r]",
+    "S": r"[^\p{Z}\t\n\x0b\f\r\x85\u180e]",
     "U": r"\P{Lu}",
     "W": r"[^\p{L}\p{Nd}]",
     "X": "[^0-9A-Fa-f０-９Ａ-Ｆａ-ｆ]",
@@ -48,7 +49,7 @@ CHARSETS = {
 # another one, which is simpler than PHP's ranges for the negated classes
 BRCHARSETS = {
     **CHARSETS,
-    "s": r"\p{Z}\t\n\x0b\f\r",
+    "s": r"\p{Z}\t\n\x0b\f\r\x85\u180e",
     "w": r"\p{L}\p{Nd}",
     "x": "0-9A-Fa-f０-９Ａ-Ｆａ-ｆ",
 }

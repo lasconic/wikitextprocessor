@@ -27,7 +27,7 @@ end
 
 local CHARS = { "a", "b", "A", " ", "1", "-", "'", "é", "ā", "ǒ", "ё", "Ж",
                 "\204\129", "日", "(", ")", "[", "]", "%", ".", "\t", "０",
-                "Ａ", "^", "$" }
+                "Ａ", "^", "$", "\225\160\142", "\194\133" }
 local ITEMS = { "a", "b", "é", "ё", ".", "%a", "%A", "%w", "%W", "%s", "%S",
                 "%d", "%D", "%l", "%u", "%p", "%P", "%x", "%X", "%c", "[aé]",
                 "[^aé]", "[a-z]", "[%w']", "[^%W]", "[%s%p]", "[^%s]",
@@ -234,6 +234,12 @@ class TestUstringRegex(TestCase):
         self.assertEqual(ustring_match("ǎǎ-ǒ", "(ǎ)%1", None), ("ǎ",))
         self.assertEqual(ustring_match("Ａ1f", "%x+", None), ("Ａ1f",))
         self.assertEqual(ustring_match("a b", "%s", None), (" ",))
+        # Like PCRE and the original functions: U+180E and U+0085 too
+        self.assertEqual(
+            ustring_match("ǎ\u180e\x85", "%s+", None), ("\u180e\x85",)
+        )
+        self.assertEqual(ustring_match("ǎ\u180e", "[^%s]+", None), ("ǎ",))
+        self.assertEqual(ustring_match("\u180eǎ", "%S", None), ("ǎ",))
         self.assertEqual(ustring_match("a,b", "[^%W]+$", None), ("b",))
         self.assertEqual(ustring_match("a-b", "[%a-]+", None), ("a-b",))
         self.assertEqual(ustring_match("z", "[z-a]", None), (None,))
